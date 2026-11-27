@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>AioScreen</AssemblyName>
+    <RootNamespace>AioScreen</RootNamespace>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Lighter runtime: no background GC thread, no ICU globalization data (all text formats are invariant). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>0.1.0</Version>
+    <Product>AIO Screen</Product>
+    <Description>Lightweight replacement for MSI EZ Display on the MPG CoreLiquid P13 screen</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Official signed PawnIO module (LGPL-2.1, unchanged), see pawnio\README.txt -->
+    <EmbeddedResource Include="pawnio\AMDFamily17.bin" LogicalName="AioScreen.AMDFamily17.bin" />
+  </ItemGroup>
+
+</Project>
