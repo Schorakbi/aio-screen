@@ -188,6 +188,92 @@ internal static class SelfTest
         return 0;
     }
 
+    /// <summary>
+    /// "AioScreen.exe --framebench": times each step of one screen frame with the current settings, the way the screen
+    /// does it (background, cached value layer, copy into an off-screen window through WinForms' double buffer).
+    /// </summary>
+    public static int FrameBench()
+    {
+        const int n = 600;
+        var s = AppSettings.Load();
+        using var hub = new SensorHub();
+        hub.Update();
+        var area = new Rectangle(0, 0, 480, 480);
+        var report = new StringBuilder($"Settings: layout {s.Layout}, background {s.Background}, {s.AnimationFps} fps, {n} frames per test\n");
+        double Time(string name, Action<int> step, int count = n)
+        {
+            step(0); // warm-up (caches)
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 1; i <= count; i++) step(i);
+            double ms = sw.Elapsed.TotalMilliseconds / count;
+            report.AppendLine($"{name,-52} {ms,7:0.000} ms   = {ms * s.AnimationFps / 10:0.00}% of one core at {s.AnimationFps} fps");
+            return ms;
+        }
+        double T(int i) => 5 + i / (double)s.AnimationFps;
+
+        using var frame = new Bitmap(480, 480, PixelFormat.Format32bppPArgb);
+        using var fg = Graphics.FromImage(frame);
+        using var layer = new Bitmap(480, 480, PixelFormat.Format32bppPArgb);
+        var renderer = new Renderer { Smooth = s.SmoothAnimations };
+        renderer.BeginFrame(fg);
+
+        // The value layer (redrawn once per refresh, 1 s by default).
+        double values = Time("Value layer (text, gauges): drawn once per refresh", _ =>
+        {
+            using var lg = Graphics.FromImage(layer);
+            lg.Clear(Color.Transparent);
+            renderer.BeginFrame(lg);
+            if (s.Layout == ScreenLayout.Custom) renderer.DrawCustom(lg, area, s, 0, id => hub.Get(id, s), _ => null);
+            else renderer.DrawForeground(lg, area, s, s.Metrics.Select(id => hub.Get(id, s)).ToList());
+        }, 100);
+
+        var bgOnly = new Renderer();
+        double background = Time("Background (solid fill + animated background)", i => bgOnly.DrawBackground(fg, area, s, null, T(i)));
+        var still = new Renderer();
+        Time("  of which: everything except the nebula turning (time frozen)", _ => still.DrawBackground(fg, area, s, null, 5.0));
+        double fill = Time("  of which: solid background-color fill", _ => { using var b = new SolidBrush(Color.Black); fg.FillRectangle(b, area); });
+        double blitOpaque = Time("  of which: copy of a ready 480x480 image (opaque)", _ =>
+        {
+            var c = fg.CompositingMode; fg.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+            fg.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+            fg.DrawImage(layer, 0, 0, 480, 480); fg.CompositingMode = c;
+        });
+        double layerBlit = Time("Value layer pasted on top (transparent blend)", _ => fg.DrawImage(layer, 0, 0, 480, 480));
+
+        // The real path to the screen: WinForms double buffer, then copy into a window (kept off screen).
+        double present = 0;
+        using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000), Size = new Size(480, 480), FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false })
+        {
+            form.Show();
+            Application.DoEvents();
+            using var wg = form.CreateGraphics();
+            using var buffer = BufferedGraphicsManager.Current.Allocate(wg, area);
+            present = Time("Window: our frame into the double buffer + copy to the window", _ =>
+            {
+                buffer.Graphics.DrawImageUnscaled(frame, 0, 0);
+                buffer.Render(wg);
+            });
+            form.Close();
+        }
+
+        // Work the screen does besides drawing.
+        report.AppendLine();
+        double sensors = Time("Sensors read (CPU, RAM, GPU, network, disk, CPU temp)", _ => hub.Update(), 60);
+        Time("  network: list adapters + read their counters", _ => { foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()) if (ni.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up) { long rx = ni.GetIPStatistics().BytesReceived; GC.KeepAlive(rx); } }, 60);
+        Time("  GPU (NVIDIA NVML)", _ => hub.Gpu.Update(), 60);
+        double game = Time("Game check (window in front)", _ => Fullscreen.Check(out string _), 200);
+        double locate = Time("Find the AIO screen + screen list", _ => { DisplayLocator.Find(s.DisplayMatch); _ = Screen.AllScreens.Length; }, 100);
+        report.AppendLine($"Per second: sensors x1 + game check x2 + screen search x1/3 = {(sensors + 2 * game + locate / 3) / 10:0.00}% of one core");
+        report.AppendLine();
+
+        double perFrame = background + layerBlit + present;
+        report.AppendLine();
+        report.AppendLine($"Per animation frame: background + layer + window = {perFrame:0.000} ms = {perFrame * s.AnimationFps / 10:0.00}% of one core");
+        report.AppendLine($"Per second for the values: {values:0.000} ms = {values / 10:0.00}% of one core");
+        File.WriteAllText(Path.Combine(Path.GetTempPath(), "aioscreen-framebench.txt"), report.ToString());
+        return 0;
+    }
+
     /// <summary>"AioScreen.exe --memtest seconds": draws frames like the screen does (current settings, 30 fps) and reports memory.</summary>
     public static int MemTest(int seconds)
     {

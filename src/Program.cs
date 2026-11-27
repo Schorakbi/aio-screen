@@ -52,6 +52,8 @@ internal static class Program
         if (args.Contains("--install-sensors")) return SensorsHelper.Install();
         if (args.Contains("--remove-sensors")) return SensorsHelper.Remove();
 
+        if (args.Contains("--framebench")) return SelfTest.FrameBench();
+
         int mt = Array.IndexOf(args, "--memtest");
         if (mt >= 0 && mt + 1 < args.Length) return SelfTest.MemTest(int.Parse(args[mt + 1]));
 

@@ -140,6 +140,14 @@ internal sealed class CursorGuard : IDisposable
 
     IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam)
     {
+        long perfStart = Perf.Now;
+        Interlocked.Increment(ref Perf.HookCalls);
+        try { return Hook(nCode, wParam, lParam); }
+        finally { Perf.Add(ref Perf.HookTicks, perfStart); }
+    }
+
+    IntPtr Hook(int nCode, IntPtr wParam, IntPtr lParam)
+    {
         if (nCode >= 0 && wParam == (IntPtr)Native.WM_MOUSEMOVE)
         {
             var area = _area;
@@ -153,13 +161,18 @@ internal sealed class CursorGuard : IDisposable
                     int x = Marshal.ReadInt32(lParam, 0);
                     int y = Marshal.ReadInt32(lParam, 4);
                     // A normal move into the AIO screen: drop it.
-                    if (area.Contains(x, y)) return (IntPtr)1;
+                    if (area.Contains(x, y))
+                    {
+                        Blocked(cur);
+                        return (IntPtr)1;
+                    }
 
                     // A move into empty space that Windows would turn into a jump onto the AIO screen:
                     // keep the cursor on the edge of its screen instead (it can still slide along the edge).
                     if (!area.OnAnyScreen(x, y) && area.ScreenAt(cur.X, cur.Y) is Rectangle from && area.JumpWouldReachAio(from, x, y))
                     {
                         Native.SetCursorPos(Math.Clamp(x, from.Left, from.Right - 1), Math.Clamp(y, from.Top, from.Bottom - 1));
+                        Blocked(cur);
                         return (IntPtr)1;
                     }
                 }
@@ -179,9 +192,26 @@ internal sealed class CursorGuard : IDisposable
     }
 
     int _returns;
+    int _blocked;
+    long _lastBlockedAt; // packed x/y of the cursor at the last blocked move, for the log
+
+    void Blocked(Native.POINT cur)
+    {
+        Interlocked.Increment(ref _blocked);
+        Interlocked.Exchange(ref _lastBlockedAt, ((long)cur.X << 32) | (uint)cur.Y);
+    }
 
     /// <summary>How many times the cursor was put back since the last call.</summary>
     public int TakeReturnCount() => Interlocked.Exchange(ref _returns, 0);
+
+    /// <summary>How many moves were dropped or held at an edge since the last call, and where the cursor was for the last one.</summary>
+    public (int count, Point at) TakeBlocked()
+    {
+        long packed = Interlocked.Read(ref _lastBlockedAt);
+        return (Interlocked.Exchange(ref _blocked, 0), new Point((int)(packed >> 32), (int)packed));
+    }
+
+    public string Describe() => _area is { } a ? $"AIO {a.Aio}, other screens {string.Join(" ", a.Others.Select(r => r.ToString()))}" : "no AIO screen";
 
     public void Dispose()
     {

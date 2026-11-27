@@ -18,6 +18,13 @@ internal sealed class SensorHub : IDisposable
     public bool CpuTempFresh => _cpuTemp.Status != null;
 
     long _rx, _tx, _netStamp;
+    NetworkInterface[]? _nics;   // physical adapters, refreshed every 30 s or when Windows reports a network change
+    long _nicsAt;
+
+    /// <summary>
+    /// False when no network value is on screen: listing the adapters is the costliest sensor read (~5 ms), so it is skipped.
+    /// </summary>
+    public bool WantNetwork { get; set; } = true;
 
     public bool PdhOk => _pdh.Ok;
     public double? CpuPct { get; private set; }
@@ -42,8 +49,11 @@ internal sealed class SensorHub : IDisposable
         _diskRead = _pdh.Add(@"\PhysicalDisk(_Total)\Disk Read Bytes/sec");
         _diskWrite = _pdh.Add(@"\PhysicalDisk(_Total)\Disk Write Bytes/sec");
         _pdh.Collect();
+        NetworkChange.NetworkAddressChanged += OnNetworkChanged;
         ReadNetwork();
     }
+
+    void OnNetworkChanged(object? sender, EventArgs e) => Interlocked.Exchange(ref _nicsAt, 0);
 
     public void Update()
     {
@@ -71,12 +81,21 @@ internal sealed class SensorHub : IDisposable
 
     void ReadNetwork()
     {
+        if (!WantNetwork)
+        {
+            _netStamp = 0; // the next reading starts fresh instead of averaging over the pause
+            return;
+        }
         long rx = 0, tx = 0;
         try
         {
-            foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+            if (_nics == null || Environment.TickCount64 - Interlocked.Read(ref _nicsAt) > 30_000)
             {
-                if (!IsPhysical(n)) continue;
+                _nics = NetworkInterface.GetAllNetworkInterfaces().Where(IsPhysical).ToArray();
+                _nicsAt = Environment.TickCount64;
+            }
+            foreach (var n in _nics)
+            {
                 var st = n.GetIPStatistics();
                 rx += st.BytesReceived;
                 tx += st.BytesSent;
@@ -189,6 +208,7 @@ internal sealed class SensorHub : IDisposable
 
     public void Dispose()
     {
+        NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
         _pdh.Dispose();
         Gpu.Dispose();
         _cpuTemp.Dispose();

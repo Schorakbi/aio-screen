@@ -28,7 +28,7 @@ internal sealed class SettingsForm : Form
     readonly ComboBox _soloStyle = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170 };
     readonly ComboBox _bgKind = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
     readonly ComboBox _fps = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
-    readonly CheckBox _pauseAnim = new() { Text = "Pause animations and videos while a fullscreen game is in front", AutoSize = true };
+    readonly CheckBox _pauseAnim = new() { Text = "While a fullscreen game is in front: freeze the animated background,\nvideos and GIFs, change pages without animation (values still update)", AutoSize = true };
     readonly TextBox _mediaPath = new() { Width = 230 };
     readonly ComboBox _overlay = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
     readonly CheckBox _guard = new() { Text = "Lock the cursor out of the AIO screen", AutoSize = true };

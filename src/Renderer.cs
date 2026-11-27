@@ -56,8 +56,11 @@ internal sealed class Renderer
     /// <summary>Background color, then the chosen image/GIF or built-in background. <paramref name="time"/> drives animations.</summary>
     public void DrawBackground(Graphics g, Rectangle area, AppSettings s, Image? image, double time)
     {
-        using (var bg = new SolidBrush(ParseColor(s.BackgroundColor, Color.Black)))
+        if (!BackgroundPainter.IsOpaque(s.Background)) // an opaque background covers it all anyway
+        {
+            using var bg = new SolidBrush(ParseColor(s.BackgroundColor, Color.Black));
             g.FillRectangle(bg, area);
+        }
         if (s.Background == BackgroundKind.Image)
         {
             if (image == null) return;

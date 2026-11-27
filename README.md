@@ -24,7 +24,7 @@ draws a borderless window on it. Measured on the same PC, same kind of content:
 |---|---|---|
 | Processes | 8 (+ 2 services) | 2–3, no service |
 | Memory (private) | ~411 MB | ~70 MB |
-| CPU | ~4.4 % of one core (static background) | ~2.5 % of one core (animated background, 30 fps) |
+| CPU | ~4.4 % of one core (animated background) | ~2.2 % of one core (animated background, 30 fps) |
 | Kernel driver | NTIOLib (vulnerable) | none, or PawnIO (optional, for CPU temperature) |
 
 ## Features

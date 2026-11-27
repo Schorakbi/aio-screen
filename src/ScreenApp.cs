@@ -23,6 +23,10 @@ internal sealed class ScreenApp : ApplicationContext
     int _fullscreenVotes;
     int _returnLogTicks;
     int _watchTicks;
+    long _guardPausedUntil;  // the cursor lock stays off until then (screen layout changing)
+    long _nextBlockLog;
+    int _perfTicks;
+    string _layout = "";
     long _nextHelperStart;
 
     public ScreenApp(EventWaitHandle exitEvent, EventWaitHandle reloadEvent, EventWaitHandle toggleEvent)
@@ -45,6 +49,7 @@ internal sealed class ScreenApp : ApplicationContext
 
         _locateTimer.Tick += (_, _) => Locate();
         _watchTimer.Tick += (_, _) => Watch();
+        SystemEvents.DisplaySettingsChanging += OnDisplaySettingsChanging;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
@@ -66,6 +71,12 @@ internal sealed class ScreenApp : ApplicationContext
         var screen = DisplayLocator.Find(_settings.DisplayMatch);
         var bounds = screen?.Bounds ?? Rectangle.Empty;
         var others = Screen.AllScreens.Where(s => s.Bounds != bounds).Select(s => s.Bounds).ToArray();
+        var layout = string.Join(" ", Screen.AllScreens.Select(s => $"{s.DeviceName}={s.Bounds.X},{s.Bounds.Y},{s.Bounds.Width}x{s.Bounds.Height}"));
+        if (layout != _layout)
+        {
+            if (_layout.Length > 0) Log.Write("Screen layout changed: " + layout);
+            _layout = layout;
+        }
         _guard.SetLayout(bounds, others); // refreshed every time: other screens can move too
         if (bounds != _aio)
         {
@@ -78,6 +89,14 @@ internal sealed class ScreenApp : ApplicationContext
     }
 
     void Watch()
+    {
+        long perfStart = Perf.Now;
+        try { WatchNow(); }
+        finally { Perf.Add(ref Perf.WatchTicks, perfStart); }
+        if (++_perfTicks % 1200 == 0) Perf.Report(); // every 10 minutes (the watch runs twice a second)
+    }
+
+    void WatchNow()
     {
         // Change state only after two identical readings in a row (1 s), so a brief blip never flips the cursor lock.
         bool now = Fullscreen.Check(out var reason);
@@ -97,8 +116,17 @@ internal sealed class ScreenApp : ApplicationContext
         bool fullscreen = _wasFullscreen;
         _screen.SetGaming(fullscreen);
 
-        bool guardOn = _settings.CursorGuard && !_aio.IsEmpty && !(_settings.PauseGuardInFullscreen && fullscreen);
+        bool layoutSettling = Environment.TickCount64 < Interlocked.Read(ref _guardPausedUntil);
+        bool guardOn = _settings.CursorGuard && !_aio.IsEmpty && !(_settings.PauseGuardInFullscreen && fullscreen) && !layoutSettling;
         _guard.SetEnabled(guardOn);
+
+        // Many moves blocked in half a second: log where the cursor was, so a lock that gets in the way can be seen.
+        var (blocked, at) = _guard.TakeBlocked();
+        if (blocked >= 40 && Environment.TickCount64 > _nextBlockLog)
+        {
+            _nextBlockLog = Environment.TickCount64 + 10_000;
+            Log.Write($"Cursor lock blocked {blocked} moves in 0.5 s, cursor at {at.X},{at.Y} ({_guard.Describe()})");
+        }
         if (++_returnLogTicks % 120 == 0) // once a minute
         {
             int n = _guard.TakeReturnCount();
@@ -136,8 +164,19 @@ internal sealed class ScreenApp : ApplicationContext
         Locate();
     }
 
+    // A resolution or screen change is starting (a game switching mode, a screen turned off...): the cursor lock steps
+    // aside until the new layout is known, so it can never work from an outdated map of the screens.
+    void OnDisplaySettingsChanging(object? sender, EventArgs e)
+    {
+        Interlocked.Exchange(ref _guardPausedUntil, Environment.TickCount64 + 30_000); // until "changed" arrives
+        _guard.SetEnabled(false);
+        Log.Write("Screen layout changing: cursor lock paused");
+    }
+
     void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
+        // New layout known: refresh the map at once, keep the lock off 3 more seconds while windows settle.
+        Interlocked.Exchange(ref _guardPausedUntil, Environment.TickCount64 + 3_000);
         if (_screen.IsHandleCreated) _screen.BeginInvoke(Locate);
     }
 
@@ -149,6 +188,7 @@ internal sealed class ScreenApp : ApplicationContext
     protected override void ExitThreadCore()
     {
         foreach (var w in _waits) w.Unregister(null);
+        SystemEvents.DisplaySettingsChanging -= OnDisplaySettingsChanging;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         _locateTimer.Dispose();

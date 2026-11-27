@@ -120,6 +120,14 @@ public sealed class AppSettings
     /// <summary>Text that identifies the AIO screen's monitor ID (the P13 reports AIC010E).</summary>
     public string DisplayMatch { get; set; } = "AIC010E";
 
+    /// <summary>The values the screen actually shows with this layout (to skip reading the others).</summary>
+    public IEnumerable<string> UsedMetrics() => Layout switch
+    {
+        ScreenLayout.Custom => CustomPages.SelectMany(p => p).Where(b => b.Kind == BoxKind.Value).Select(b => b.Metric),
+        ScreenLayout.Media => MediaOverlay == MediaOverlay.FirstValue ? Metrics.Take(1) : Enumerable.Empty<string>(),
+        _ => Metrics,
+    };
+
     static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,

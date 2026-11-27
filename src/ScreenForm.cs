@@ -127,8 +127,9 @@ internal sealed class ScreenForm : Form
     public void ApplySettings(AppSettings settings)
     {
         _settings = settings;
+        _hub.WantNetwork = settings.UsedMetrics().Any(id => id is "NetDown" or "NetUp");
         _timer.Interval = Math.Clamp(settings.RefreshMs, 250, 10000);
-        _renderer.Smooth = settings.SmoothAnimations;
+        _renderer.Smooth = settings.SmoothAnimations && !PausedForGame;
         EndTransition();
         _page = 0;
         _carousel.Interval = Math.Clamp(settings.CarouselSeconds, 2, 120) * 1000;
@@ -200,6 +201,9 @@ internal sealed class ScreenForm : Form
         _frozenTime = _clock.Elapsed.TotalSeconds;
         _gaming = gaming;
         if (_video != null) _video.Paused = PausedForGame;
+        // During a game gauges jump to their value instead of gliding (gliding draws extra frames).
+        _renderer.Smooth = _settings.SmoothAnimations && !PausedForGame;
+        if (PausedForGame) EndTransition();
         UpdateFrameTimer();
         Invalidate();
     }
@@ -225,6 +229,7 @@ internal sealed class ScreenForm : Form
 
     void Tick()
     {
+        long perfStart = Perf.Now;
         try
         {
             _hub.Update();
@@ -232,6 +237,10 @@ internal sealed class ScreenForm : Form
         catch (Exception e)
         {
             Log.Write("Sensor update failed: " + e.Message);
+        }
+        finally
+        {
+            Perf.Add(ref Perf.SensorTicks, perfStart);
         }
         _layerDirty = true;
         if (Visible) Invalidate();
@@ -245,7 +254,9 @@ internal sealed class ScreenForm : Form
             _anim.Stop();
             return;
         }
-        Invalidate();
+        // With an animated background, the background timer already draws frames at the chosen speed: transitions and
+        // gliding gauges simply ride on those frames instead of adding their own (the two timers together gave ~43 fps).
+        if (!_frames.Enabled) Invalidate();
         if (!_inTransition && !_renderer.IsEasing) _anim.Stop();
     }
 
@@ -265,12 +276,12 @@ internal sealed class ScreenForm : Form
     void NextPage()
     {
         int count = PageCount;
-        if (count < 2 || !Visible || PausedForGame) return;
+        if (count < 2 || !Visible) return; // pages keep changing during games too (CPU, then GPU...), only the animation pauses
         int current = Math.Min(_page, count - 1);
         int next = (current + 1) % count;
 
-        _currentTransition = _settings.Transition == TransitionKind.Random
-            ? RandomTransitions[_random.Next(RandomTransitions.Length)]
+        _currentTransition = PausedForGame ? TransitionKind.None // during a game: switch at once, no animation
+            : _settings.Transition == TransitionKind.Random ? RandomTransitions[_random.Next(RandomTransitions.Length)]
             : _settings.Transition;
         if (_currentTransition == TransitionKind.None)
         {
@@ -320,6 +331,13 @@ internal sealed class ScreenForm : Form
     // ---- painting -------------------------------------------------------------------------------
 
     protected override void OnPaint(PaintEventArgs e)
+    {
+        long perfStart = Perf.Now;
+        try { PaintFrame(e); }
+        finally { Perf.Add(ref Perf.PaintTicks, perfStart); Interlocked.Increment(ref Perf.Paints); }
+    }
+
+    void PaintFrame(PaintEventArgs e)
     {
         var g = e.Graphics;
         var area = ClientRectangle;

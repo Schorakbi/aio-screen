@@ -20,6 +20,9 @@ internal sealed class BackgroundPainter
 
     public static bool IsAnimated(BackgroundKind kind) => kind >= BackgroundKind.Aurora;
 
+    /// <summary>The background covers every pixel itself: no need to fill the background color under it.</summary>
+    public static bool IsOpaque(BackgroundKind kind) => kind == BackgroundKind.DeepSpace;
+
     public void Draw(Graphics g, Rectangle area, BackgroundKind kind, Color accent, double time)
     {
         switch (kind)
@@ -214,10 +217,10 @@ internal sealed class BackgroundPainter
         EnsureNebula(a, accent);
 
         // The nebula and its far stars turn once every 6 minutes (1° a second). Turning the big image is the costly part,
-        // so it is turned into the cache only every 0.1° (10 times a second: under half a pixel at the edge), then copied.
+        // so it is turned into the cache only every 0.2° (5 times a second: under a pixel at the edge), then copied.
         // The image is bigger than the screen so no corner ever shows.
         double angle = t * 1.0 % 360;
-        if (ValidCache(BackgroundKind.DeepSpace, a, accent) == null || Math.Abs(angle - _cacheTime) >= 0.1)
+        if (ValidCache(BackgroundKind.DeepSpace, a, accent) == null || Math.Abs(angle - _cacheTime) >= 0.2)
         {
             using var cg = StartCache(BackgroundKind.DeepSpace, a, accent, angle);
             cg.InterpolationMode = InterpolationMode.Bilinear;
