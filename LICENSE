@@ -1,4 +1,4 @@
-﻿MIT License
+MIT License
 
 Copyright (c) 2026 Schorakbi
 
@@ -19,8 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-pawnio/AMDFamily17.bin is not covered by this license: it is the unchanged, signed module
-from PawnIO.Modules by namazso, licensed LGPL-2.1 (see pawnio/COPYING-modules.txt).
