@@ -67,6 +67,16 @@ internal sealed class ScreenForm : Form
 
     protected override bool ShowWithoutActivation => true;
 
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        // Hovering a taskbar thumbnail ("Peek") hides every other window on every screen, this one too:
+        // stay visible on the AIO, like the taskbar itself.
+        int on = 1;
+        int hr = Native.DwmSetWindowAttribute(Handle, Native.DWMWA_EXCLUDED_FROM_PEEK, ref on, sizeof(int));
+        if (hr != 0) Log.Write($"Could not exclude the screen from Peek (0x{hr:X8})");
+    }
+
     protected override CreateParams CreateParams
     {
         get
