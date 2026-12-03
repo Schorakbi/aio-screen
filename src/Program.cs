@@ -53,6 +53,7 @@ internal static class Program
         if (args.Contains("--remove-sensors")) return SensorsHelper.Remove();
 
         if (args.Contains("--framebench")) return SelfTest.FrameBench();
+        if (args.Contains("--aio-wake")) return SelfTest.AioWake(send: args.Contains("send"));
 
         int mt = Array.IndexOf(args, "--memtest");
         if (mt >= 0 && mt + 1 < args.Length) return SelfTest.MemTest(int.Parse(args[mt + 1]));

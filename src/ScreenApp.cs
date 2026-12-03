@@ -49,6 +49,7 @@ internal sealed class ScreenApp : ApplicationContext
 
         _locateTimer.Tick += (_, _) => Locate();
         _watchTimer.Tick += (_, _) => Watch();
+        SystemEvents.SessionEnding += OnSessionEnding;
         SystemEvents.DisplaySettingsChanging += OnDisplaySettingsChanging;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
@@ -82,6 +83,7 @@ internal sealed class ScreenApp : ApplicationContext
         {
             _aio = bounds;
             Log.Write(bounds.IsEmpty ? "AIO screen not found (unplugged or turned off?)" : $"AIO screen found: {screen!.DeviceName} {bounds}");
+            if (!bounds.IsEmpty) WakePanel(); // at start, and each time the AIO comes back (plugged in, powered on)
         }
 
         if (_aio.IsEmpty || _hidden) _screen.Hide();
@@ -180,14 +182,34 @@ internal sealed class ScreenApp : ApplicationContext
         if (_screen.IsHandleCreated) _screen.BeginInvoke(Locate);
     }
 
+    /// <summary>
+    /// After a power cut the P13 panel loops its own MSI logo until the PC says "extendedDisplay on" (MSI Center did it
+    /// at every start). Sent in the background; the device answers in a few milliseconds.
+    /// </summary>
+    static void WakePanel(int delayMs = 0) => Task.Run(() =>
+    {
+        if (delayMs > 0) Thread.Sleep(delayMs);
+        try { Log.Write("AIO panel: " + AioHid.Send(AioHid.Command.Conn, AioHid.Command.ExtendedDisplayOn)); }
+        catch (Exception e) { Log.Write("AIO panel could not be switched to the PC display: " + e.Message); }
+    });
+
+    // Windows shutting down or signing out: hand the panel back to its own MSI logo, like MSI Center did.
+    void OnSessionEnding(object? sender, SessionEndingEventArgs e)
+    {
+        try { Log.Write("Session ending, AIO panel back to its logo: " + AioHid.Send(AioHid.Command.ExtendedDisplayOff)); }
+        catch (Exception ex) { Log.Write("AIO panel logo on shutdown failed: " + ex.Message); }
+    }
+
     void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
     {
+        if (e.Mode == PowerModes.Resume) WakePanel(delayMs: 2000); // after sleep: the USB device needs a moment
         if (e.Mode == PowerModes.Resume && _screen.IsHandleCreated) _screen.BeginInvoke(Locate);
     }
 
     protected override void ExitThreadCore()
     {
         foreach (var w in _waits) w.Unregister(null);
+        SystemEvents.SessionEnding -= OnSessionEnding;
         SystemEvents.DisplaySettingsChanging -= OnDisplaySettingsChanging;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;

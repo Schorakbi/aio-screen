@@ -42,6 +42,9 @@ draws a borderless window on it. Measured on the same PC, same kind of content:
 - **Games first**: animations and videos pause while a fullscreen game is in front.
 - **Cursor lock**: stops the mouse from sliding onto the AIO screen (no ClipCursor, so a game's own cursor cage is
   untouched; switched off while a fullscreen game is in front). Windows that open on the AIO are moved to the main screen.
+- **Works without MSI Center installed**: after a power cut the P13 loops its MSI logo until the PC claims the screen;
+  AIO Screen sends that one command at startup, after sleep and on reconnect, and hands the screen back to the logo at
+  shutdown, over the cooler's USB control channel (only status and display on/off are ever sent).
 - Starts with Windows, optional tray icon, °C/°F, 12/24 h.
 
 <p><img src="docs/settings-window.png" width="720" alt="Settings window with live preview and layout editor"></p>

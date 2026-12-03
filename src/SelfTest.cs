@@ -274,6 +274,27 @@ internal static class SelfTest
         return 0;
     }
 
+    /// <summary>
+    /// "AioScreen.exe --aio-wake [send]": checks the frame encoding against published captures (in memory only),
+    /// then, with "send", asks the AIO for its status and switches it to the PC's display. Report in %TEMP%.
+    /// </summary>
+    public static int AioWake(bool send)
+    {
+        var r = new StringBuilder();
+        // Brightness frames captured from MSI Center (stel-b tests): framed here to check the encoder, never sent.
+        foreach (var (v, len, ck) in new[] { (0, 88, 0x2E), (50, 89, 0x65), (100, 91, 0x93) })
+        {
+            string body = "{\"value\":" + v + "}";
+            var f = AioHid.Frame($"POST brightness 1\r\nSeqNumber=100\r\nContentType=json\r\nContentLength={body.Length}\r\n\r\n{body}");
+            var raw = new List<byte>();
+            for (int i = 1; i < f.Length - 1; i++) raw.Add(f[i] == 0x5B ? (f[++i] == 1 ? (byte)0x5A : (byte)0x5B) : f[i]);
+            // "len" in the captures is the frame size on the wire (after escaping).
+            r.AppendLine($"encoder check brightness {v}: wire size {f.Length} (expected {len}), checksum 0x{raw[^1]:X2} (expected 0x{ck:X2}), starts {f[0]:X2} {f[1]:X2} {f[2]:X2} {f[3]:X2} {(f.Length == len && raw[^1] == ck ? "OK" : "MISMATCH")}");
+        }
+        if (send) r.AppendLine("AIO: " + AioHid.Send(AioHid.Command.Conn, AioHid.Command.ExtendedDisplayOn));
+        File.WriteAllText(Path.Combine(Path.GetTempPath(), "aioscreen-aiowake.txt"), r.ToString());
+        return 0;
+    }
     /// <summary>"AioScreen.exe --memtest seconds": draws frames like the screen does (current settings, 30 fps) and reports memory.</summary>
     public static int MemTest(int seconds)
     {
