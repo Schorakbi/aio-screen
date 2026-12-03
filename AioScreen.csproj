@@ -13,8 +13,10 @@
     <!-- Lighter runtime: no background GC thread, no ICU globalization data (all text formats are invariant). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <Version>0.1.3</Version>
+    <Version>0.1.4</Version>
     <ApplicationIcon>assets\AioScreen.ico</ApplicationIcon>
+    <!-- Precompiled code: less JIT work at every start. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
     <Product>AIO Screen</Product>
     <Description>Lightweight replacement for MSI EZ Display on the MPG CoreLiquid P13 screen</Description>
   </PropertyGroup>

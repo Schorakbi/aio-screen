@@ -296,7 +296,7 @@ internal static class SelfTest
         return 0;
     }
     /// <summary>"AioScreen.exe --memtest seconds": draws frames like the screen does (current settings, 30 fps) and reports memory.</summary>
-    public static int MemTest(int seconds)
+    public static int MemTest(int seconds, bool collect = false)
     {
         var s = AppSettings.Load();
         using var hub = new SensorHub();
@@ -323,6 +323,7 @@ internal static class SelfTest
                 lines.AppendLine($"{sw.Elapsed.TotalSeconds,5:0}s  private {p.PrivateMemorySize64 / 1048576.0,6:0.0} MB  GC heap {info.HeapSizeBytes / 1048576.0,6:0.0} MB  committed {info.TotalCommittedBytes / 1048576.0,6:0.0} MB  gen0 GCs {GC.CollectionCount(0)}  gen0 budget {info.GenerationInfo[0].SizeAfterBytes / 1048576.0:0.0} MB");
             }
             Thread.Sleep(33);
+            if (collect && n % 150 == 0) GC.Collect(0, GCCollectionMode.Forced, blocking: true, compacting: false);
         }
         var env = Environment.GetEnvironmentVariable("DOTNET_GCgen0size");
         lines.Insert(0, $"GCgen0size env: {env ?? "(none)"}, config: {AppContext.GetData("System.GC.Gen0Size") ?? "(none)"}\n");

@@ -337,8 +337,21 @@ internal sealed class ScreenForm : Form
         finally { Perf.Add(ref Perf.PaintTicks, perfStart); Interlocked.Increment(ref Perf.Paints); }
     }
 
+    bool _firstPaintLogged;
+
+    /// <summary>Startup cost, logged once at the first frame: wall time since launch and CPU used.</summary>
+    void LogStartup()
+    {
+        _firstPaintLogged = true;
+        using var me = Process.GetCurrentProcess();
+        long start = me.StartTime.ToUniversalTime().Ticks;
+        long cpu = me.TotalProcessorTime.Ticks;
+        Log.Write($"Startup: first frame {TimeSpan.FromTicks(DateTime.UtcNow.Ticks - start).TotalMilliseconds:0} ms after launch, CPU {TimeSpan.FromTicks(cpu).TotalMilliseconds:0} ms");
+    }
+
     void PaintFrame(PaintEventArgs e)
     {
+        if (!_firstPaintLogged) LogStartup();
         var g = e.Graphics;
         var area = ClientRectangle;
         _renderer.BeginFrame(g);

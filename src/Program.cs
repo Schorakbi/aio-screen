@@ -29,24 +29,10 @@ internal static class Program
         if (vt >= 0 && vt + 2 < args.Length) return SelfTest.VideoTest(args[vt + 1], args[vt + 2]);
 
         // Long-running modes: the GC sizes its young generation from the CPU cache (128 MB on X3D chips) and would let
-        // garbage pile up for many minutes. A 4 MB young generation keeps memory flat (measured with --memtest).
-        // It can only be set through the environment (the runtimeconfig setting is ignored), so restart once with it.
-        if ((args.Contains("--background") || args.Contains("--tray") || args.Contains("--sensors"))
-            && Environment.GetEnvironmentVariable("DOTNET_GCgen0size") == null)
-        {
-            var psi = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
-            foreach (var a in args) psi.ArgumentList.Add(a);
-            psi.Environment["DOTNET_GCgen0size"] = "0x400000";
-            try
-            {
-                Process.Start(psi);
-                return 0;
-            }
-            catch (Exception e)
-            {
-                Log.Write("Restart with the small GC setting failed, running as is: " + e.Message);
-            }
-        }
+        // garbage pile up for many minutes. A small gen0 collection every 5 s keeps memory flat (~41 MB measured with
+        // --memtest), with no second launch to pass a GC setting through the environment.
+        if (args.Contains("--background") || args.Contains("--tray") || args.Contains("--sensors") || args.Contains("--restarted"))
+            MemoryTrim.Start();
 
         if (args.Contains("--sensors")) return SensorsHelper.Run();
         if (args.Contains("--install-sensors")) return SensorsHelper.Install();
@@ -64,7 +50,7 @@ internal static class Program
         if (args.Contains("--aio-wake")) return SelfTest.AioWake(send: args.Contains("send"));
 
         int mt = Array.IndexOf(args, "--memtest");
-        if (mt >= 0 && mt + 1 < args.Length) return SelfTest.MemTest(int.Parse(args[mt + 1]));
+        if (mt >= 0 && mt + 1 < args.Length) return SelfTest.MemTest(int.Parse(args[mt + 1]), collect: args.Contains("collect"));
 
         int ui = Array.IndexOf(args, "--uitest");
         if (ui >= 0 && ui + 1 < args.Length) return SelfTest.UiTest(args[ui + 1]);
