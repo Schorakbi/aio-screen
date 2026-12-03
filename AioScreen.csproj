@@ -13,7 +13,8 @@
     <!-- Lighter runtime: no background GC thread, no ICU globalization data (all text formats are invariant). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <Version>0.1.2</Version>
+    <Version>0.1.3</Version>
+    <ApplicationIcon>assets\AioScreen.ico</ApplicationIcon>
     <Product>AIO Screen</Product>
     <Description>Lightweight replacement for MSI EZ Display on the MPG CoreLiquid P13 screen</Description>
   </PropertyGroup>
@@ -21,6 +22,7 @@
   <ItemGroup>
     <!-- Official signed PawnIO module (LGPL-2.1, unchanged), see pawnio\README.txt -->
     <EmbeddedResource Include="pawnio\AMDFamily17.bin" LogicalName="AioScreen.AMDFamily17.bin" />
+    <EmbeddedResource Include="assets\AioScreen.ico" LogicalName="AioScreen.AppIcon.ico" />
   </ItemGroup>
 
 </Project>

@@ -44,27 +44,27 @@ draws a borderless window on it. Measured on the same PC, same kind of content:
   untouched; switched off while a fullscreen game is in front). Windows that open on the AIO are moved to the main screen.
 - **Works without MSI Center installed**: after a power cut the P13 loops its MSI logo until the PC claims the screen;
   AIO Screen sends that one command at startup, after sleep and on reconnect, and hands the screen back to the logo at
-  shutdown, over the cooler's USB control channel (only status and display on/off are ever sent).
-- Starts with Windows, optional tray icon, °C/°F, 12/24 h.
+  shutdown, over the cooler's USB control channel.
+- **Brightness** of the AIO panel from the app (5-100 %, live while you drag), with optional **night dimming** between two times.
+- **On/Off switch**: off, nothing of AIO Screen runs and the AIO is a normal Windows screen (also after restarts).
+- Installs per user (no admin), Start menu shortcut, entry in Settings > Apps; starts with Windows through a hidden
+  task (nothing in Task Manager's Startup apps), optional tray icon, °C/°F, 12/24 h.
 
 <p><img src="docs/settings-window.png" width="720" alt="Settings window with live preview and layout editor"></p>
 
 ## Install
 
 1. Install the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (x64).
-2. Download `AioScreen.exe` from the [latest release](../../releases/latest) and put it in a folder of your choice.
+2. Download `AioScreen.exe` from the [latest release](../../releases/latest).
 3. **Quit MSI Center first** (both would draw on the screen). Its services keep running after "Exit":
-   stop them or uninstall MSI Center.
-4. Run `AioScreen.exe`: the settings window opens and the screen starts. In **Behavior**, tick
-   **Start with Windows**.
+   stop them or uninstall MSI Center (MSI's "Clean Master" tool removes everything).
+4. Run `AioScreen.exe` and answer **Yes** to "Install AIO Screen on this PC?". It goes to
+   `%LOCALAPPDATA%\Programs\AioScreen` (no admin rights), starts with Windows and opens its settings.
 
-Everything stays in your user profile:
+**Update:** run the newer `AioScreen.exe` and answer Yes to "Update the installed AIO Screen?".
+**Uninstall:** Settings > Apps > AIO Screen > Uninstall (removes the startup task and the CPU temperature task too).
 
-- Settings: `%APPDATA%\AioScreen\settings.json`
-- Log: `%LOCALAPPDATA%\AioScreen\aioscreen.log`
-
-To uninstall: untick *Start with Windows* (and *CPU temperature* if used), run `AioScreen.exe --exit`,
-then delete the exe and the two folders above.
+Settings stay in `%APPDATA%\AioScreen\settings.json`, the log in `%LOCALAPPDATA%\AioScreen\aioscreen.log`.
 
 ## CPU temperature (optional)
 
@@ -75,8 +75,8 @@ signed by its author) and its official `AMDFamily17` module, bundled here unchan
 1. Install PawnIO (official edition) from [pawnio.eu](https://pawnio.eu).
 2. Settings → Behavior → **CPU temperature through PawnIO** → Apply. Windows asks for admin rights once.
 
-This creates a scheduled task (`AioScreen\CPU temperature`) that starts a small helper (`AioScreen.exe --sensors`,
-~14 MB) at sign-in. It only reads the Tctl and chiplet temperature registers (Zen 1 to Zen 5) once a second and
+This creates a scheduled task (`AioScreen\CPU temperature`) for a small helper (`AioScreen.exe --sensors`, ~14 MB),
+started by the screen when it runs. It only reads the Tctl and chiplet temperature registers (Zen 1 to Zen 5) once a second and
 shares them read-only with the screen; the screen itself never runs as admin. Unticking the option removes the task.
 
 Some anti-cheats (FACEIT) refuse PawnIO. Riot Vanguard (Valorant) worked in my test.
@@ -90,7 +90,9 @@ Pump and fan speeds are not shown: on the P13 they are on motherboard headers, n
 | `AioScreen.exe --background` | the screen: sensors, drawing, cursor lock. No window, no icon. |
 | `AioScreen.exe --tray` | the tray icon only (starts the screen if needed) |
 | `AioScreen.exe` | the settings window; ends completely when closed |
-| `AioScreen.exe --sensors` | the optional CPU temperature helper (admin, scheduled task) |
+| `AioScreen.exe --sensors` | the optional CPU temperature helper (admin, scheduled task, started by the screen) |
+
+At sign-in the hidden task `AioScreen Start` runs `--tray` or `--background`.
 
 They talk through named events and a read-only shared memory block. `AioScreen.exe --exit` closes all of them cleanly.
 

@@ -53,6 +53,14 @@ internal static class Program
         if (args.Contains("--remove-sensors")) return SensorsHelper.Remove();
 
         if (args.Contains("--framebench")) return SelfTest.FrameBench();
+        if (args.Contains("--uninstall")) return Installer.Uninstall();
+        if (args.Contains("--install")) return Installer.Install(openSettings: false, fresh: false) ? 0 : 1;
+        int ss = Array.IndexOf(args, "--set-startup");
+        if (ss >= 0 && ss + 1 < args.Length)
+        {
+            Startup.Set(args[ss + 1] == "on", AppSettings.Load().ShowTrayIcon);
+            return 0;
+        }
         if (args.Contains("--aio-wake")) return SelfTest.AioWake(send: args.Contains("send"));
 
         int mt = Array.IndexOf(args, "--memtest");
@@ -70,6 +78,7 @@ internal static class Program
 
         if (args.Contains("--background") || args.Contains("--restarted")) return RunScreen(args);
         if (args.Contains("--tray")) return RunTray();
+        if (!args.Contains("--edit") && Installer.Offer()) return 0;
         return RunEditor();
     }
 
@@ -90,7 +99,7 @@ internal static class Program
         using var mutex = new Mutex(true, @"Local\AioScreen.Tray", out bool owned);
         if (!owned) return 0;
         var s = AppSettings.Load();
-        if (!Ipc.ScreenRunning) Ipc.StartScreen();
+        if (s.ScreenOn && !Ipc.ScreenRunning) Ipc.StartScreen();
         Startup.Upgrade(s.ShowTrayIcon);
         if (!s.ShowTrayIcon) return 0; // started with Windows while the icon is switched off: the screen is all that's needed
 
@@ -111,7 +120,7 @@ internal static class Program
             return 0;
         }
         var settings = AppSettings.Load();
-        if (!Ipc.ScreenRunning) Ipc.StartScreen();
+        if (settings.ScreenOn && !Ipc.ScreenRunning) Ipc.StartScreen();
         if (settings.ShowTrayIcon && !Ipc.TrayRunning) Ipc.StartTray();
         Startup.Upgrade(settings.ShowTrayIcon);
 
@@ -121,7 +130,7 @@ internal static class Program
         var form = new SettingsForm(settings, applied =>
         {
             // Settings are saved by then: the screen reloads them (or is started if it was stopped), the tray icon follows.
-            if (!Ipc.Signal(Ipc.ScreenReload)) Ipc.StartScreen();
+            Ipc.ApplyScreenOn(applied.ScreenOn);
             if (applied.ShowTrayIcon) { if (!Ipc.TrayRunning) Ipc.StartTray(); }
             else Ipc.Signal(Ipc.TrayExit);
         });
@@ -153,6 +162,14 @@ internal static class Program
 
     static int RunScreen(string[] args)
     {
+        // Switched off: the AIO is a normal Windows screen. Only make sure the panel shows the PC, not its MSI logo.
+        if (!AppSettings.Load().ScreenOn)
+        {
+            try { Log.Write("AIO screen is switched off, panel set to show Windows: " + AioHid.Send(AioHid.Command.ExtendedDisplayOn) + "; " + AioHid.SetBrightness(AppSettings.Load().TargetBrightness(DateTime.Now))); }
+            catch (Exception e) { Log.Write("AIO panel could not be switched to the PC display: " + e.Message); }
+            return 0;
+        }
+
         // One copy at a time. After a crash the new copy waits for the old one to exit.
         _mutex = new Mutex(true, @"Local\AioScreen.SingleInstance", out bool owned);
         if (!owned)

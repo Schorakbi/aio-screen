@@ -9,9 +9,10 @@ namespace AioScreen;
 /// Windows HID driver. After a power cut the panel shows its own looping MSI logo until the PC sends
 /// "extendedDisplay on"; MSI Center sent it at every start and "off" at shutdown (the logo then shows while the PC is off).
 ///
-/// Only three commands can be built here: conn (read status), extendedDisplay and realtimeDisplay (on/off).
+/// Only these commands can be built here: conn (read status), extendedDisplay and realtimeDisplay (on/off), and
+/// brightness, clamped to 5-100 % (the device remembers it, and 0 would switch the backlight off for good).
 /// The device also understands firmware upgrade, file transfer to its flash and reboot: those are deliberately
-/// not expressible in this code. Brightness is not touched either (it persists in the device).
+/// not expressible in this code.
 ///
 /// Protocol as documented by github.com/stel-b/p13-lightweight-aio-display (MIT) and github.com/PolybiusPro/MSI-P13-Control:
 /// 1025-byte output report, report ID 0, then 5A | len (u16 BE) | message | checksum | 5A, with 5A/5B escaped as 5B 01/5B 02.
@@ -73,8 +74,20 @@ internal static class AioHid
         return Encoding.ASCII.GetString(inner.ToArray(), 2, inner.Count - 3); // drop length (2) and checksum (1)
     }
 
+    public const int MinBrightness = 5;
+
+    /// <summary>Sets the panel backlight, clamped to 5-100 %.</summary>
+    public static string SetBrightness(int percent)
+    {
+        int v = Math.Clamp(percent, MinBrightness, 100);
+        return SendMessages(new[] { ($"Brightness {v}%", Post("brightness", 100, "{\"value\":" + v + "}")) });
+    }
+
     /// <summary>Sends the commands in order. Returns a short report of what happened (for the log).</summary>
-    public static string Send(params Command[] commands)
+    public static string Send(params Command[] commands) =>
+        SendMessages(commands.Select(c => (c.ToString(), Message(c))), commands);
+
+    static string SendMessages(IEnumerable<(string label, string message)> messages, Command[]? commands = null)
     {
         string? path = FindPath();
         if (path == null) return "AIO control channel not found";
@@ -84,29 +97,32 @@ internal static class AioHid
 
         using var stream = new FileStream(handle, FileAccess.ReadWrite, ReportLength, isAsync: true);
         var log = new StringBuilder();
-        foreach (var c in commands)
+        int index = 0;
+        foreach (var (label, message) in messages)
         {
+            Command? c = commands != null && index < commands.Length ? commands[index] : null;
+            index++;
             HidD_FlushQueue(handle);
             string? answer = null;
             for (int attempt = 0; attempt < 2 && answer == null; attempt++)
             {
                 var report = new byte[ReportLength];
-                var frame = Frame(Message(c));
+                var frame = Frame(message);
                 Array.Copy(frame, 0, report, 1, frame.Length);
                 if (!WithTimeout(stream.WriteAsync(report, 0, report.Length), 1000))
                 {
-                    log.Append($"{c}: write timed out; ");
+                    log.Append($"{label}: write timed out; ");
                     break;
                 }
                 answer = ReadAnswer(stream, 1000);
             }
-            log.Append($"{c}: {Summarize(c, answer)}; ");
+            log.Append($"{label}: {Summarize(c, answer)}; ");
         }
         return log.ToString().TrimEnd(' ', ';');
     }
 
     /// <summary>The status line, plus only the display state for "conn" (its answer also carries the serial number).</summary>
-    static string Summarize(Command c, string? answer)
+    static string Summarize(Command? c, string? answer)
     {
         if (answer == null) return "no answer";
         string status = answer.Split("\r\n")[0].Trim();

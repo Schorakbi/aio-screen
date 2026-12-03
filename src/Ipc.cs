@@ -50,6 +50,20 @@ internal static class Ipc
     }
 
     public static void StartScreen() => Start("--background");
+
+    /// <summary>Applies the On/Off switch: starts or reloads the screen when on, stops the screen and the CPU temperature helper when off.</summary>
+    public static void ApplyScreenOn(bool on)
+    {
+        if (on)
+        {
+            if (!Signal(ScreenReload)) StartScreen();
+        }
+        else
+        {
+            Signal(ScreenExit);
+            Signal(Sensors.CpuTempShare.ExitEventName);
+        }
+    }
     public static void StartEditor() => Start("--edit");
 
     static void Start(string arg)

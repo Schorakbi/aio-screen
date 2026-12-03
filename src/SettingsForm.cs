@@ -34,8 +34,19 @@ internal sealed class SettingsForm : Form
     readonly CheckBox _guard = new() { Text = "Lock the cursor out of the AIO screen", AutoSize = true };
     readonly CheckBox _pause = new() { Text = "Turn the cursor lock off while a fullscreen game is in front", AutoSize = true };
     readonly CheckBox _rescue = new() { Text = "Move windows that open on the AIO screen to the main screen", AutoSize = true };
-    readonly CheckBox _startup = new() { Text = "Start with Windows (the screen, plus the tray icon if on)", AutoSize = true };
+    readonly CheckBox _startup = new() { Text = "Start with Windows (hidden, like MSI Center: not listed in Startup apps)", AutoSize = true };
     readonly CheckBox _trayIcon = new() { Text = "Show an icon in the notification area\n(double-click it to open this window)", AutoSize = true };
+    readonly TrackBar _bright = new() { Minimum = AioHid.MinBrightness, Maximum = 100, TickFrequency = 10, Width = 200 };
+    readonly Label _brightValue = new() { AutoSize = true, Margin = new Padding(4, 8, 0, 0) };
+    readonly CheckBox _nightDim = new() { Text = "Dim at night, from", AutoSize = true };
+    readonly DateTimePicker _nightFrom = new() { Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 70 };
+    readonly DateTimePicker _nightTo = new() { Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 70 };
+    readonly TrackBar _nightBright = new() { Minimum = AioHid.MinBrightness, Maximum = 100, TickFrequency = 10, Width = 200 };
+    readonly Label _nightValue = new() { AutoSize = true, Margin = new Padding(4, 8, 0, 0) };
+    readonly System.Windows.Forms.Timer _liveBrightness = new() { Interval = 150 };
+    int _liveSent = -1;
+    bool _liveChanged;
+    readonly CheckBox _screenOn = new() { Text = "AIO screen on\n(off: it becomes a normal Windows screen; the cursor lock and the CPU temperature stop too)", AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
     readonly CheckBox _cpuTemp = new() { Text = "CPU temperature through PawnIO (Windows asks for admin once)", AutoSize = true };
     readonly CheckBox _closeStops = new() { Text = "Exit from the tray icon (or closing this window\nwhen there is no icon) also stops the screen", AutoSize = true };
 
@@ -204,7 +215,19 @@ internal sealed class SettingsForm : Form
         lf.Controls.Add(Lbl("Animation speed"), 0, 5);
         _fps.Items.AddRange(new object[] { "15 fps", "30 fps", "60 fps" });
         lf.Controls.Add(_fps, 1, 5);
-        int row = 6;
+        lf.Controls.Add(Lbl("AIO screen brightness"), 0, 6);
+        lf.Controls.Add(Flow(_bright, _brightValue), 1, 6);
+        lf.Controls.Add(_nightDim, 0, 7);
+        _nightDim.Margin = new Padding(0, 7, 6, 0);
+        lf.Controls.Add(Flow(_nightFrom, new Label { Text = "to", AutoSize = true, Margin = new Padding(4, 6, 4, 0) }, _nightTo), 1, 7);
+        lf.Controls.Add(Lbl("Night brightness"), 0, 8);
+        lf.Controls.Add(Flow(_nightBright, _nightValue), 1, 8);
+        _bright.ValueChanged += (_, _) => _brightValue.Text = _bright.Value + " %";
+        _nightBright.ValueChanged += (_, _) => _nightValue.Text = _nightBright.Value + " %";
+        _nightDim.CheckedChanged += (_, _) => _nightFrom.Enabled = _nightTo.Enabled = _nightBright.Enabled = _nightDim.Checked;
+        _liveBrightness.Tick += (_, _) => PreviewBrightness();
+        FormClosed += (_, _) => RestoreBrightness();
+        int row = 9;
         foreach (var c in new Control[] { _fahrenheit, _clock24, _round, _smooth })
         {
             lf.Controls.Add(c, 0, row++);
@@ -234,6 +257,8 @@ internal sealed class SettingsForm : Form
         refreshRow.Controls.Add(new Label { Text = "Refresh every", AutoSize = true, Margin = new Padding(0, 6, 6, 0) });
         refreshRow.Controls.Add(_refresh);
         refreshRow.Controls.Add(new Label { Text = "ms", AutoSize = true, Margin = new Padding(4, 6, 0, 0) });
+        _screenOn.Margin = new Padding(0, 0, 0, 10);
+        bf.Controls.Add(_screenOn);
         bf.Controls.Add(refreshRow);
         foreach (var c in new Control[] { _guard, _pause, _rescue, _pauseAnim, _cpuTemp, _startup, _trayIcon, _closeStops })
         {
@@ -268,6 +293,32 @@ internal sealed class SettingsForm : Form
         return row;
     }
 
+    static FlowLayoutPanel Flow(params Control[] controls)
+    {
+        var f = new FlowLayoutPanel { AutoSize = true, Margin = Padding.Empty, WrapContents = false };
+        f.Controls.AddRange(controls);
+        return f;
+    }
+
+    /// <summary>The AIO follows the sliders while you drag them (the panel itself, not just the preview).</summary>
+    void PreviewBrightness()
+    {
+        _liveBrightness.Stop();
+        int target = _s.TargetBrightness(DateTime.Now);
+        if (target == _liveSent) return;
+        _liveSent = target;
+        _liveChanged = true;
+        Task.Run(() => { try { AioHid.SetBrightness(target); } catch { } });
+    }
+
+    /// <summary>Closed without Apply/OK after moving a slider: put the saved brightness back on the panel.</summary>
+    void RestoreBrightness()
+    {
+        _liveBrightness.Dispose();
+        if (!_liveChanged) return;
+        try { AioHid.SetBrightness(AppSettings.Load().TargetBrightness(DateTime.Now)); } catch { }
+    }
+
     static Label Lbl(string text) => new() { Text = text, AutoSize = true, Margin = new Padding(0, 7, 10, 0) };
 
     // ---- live preview ---------------------------------------------------------------------------
@@ -285,6 +336,7 @@ internal sealed class SettingsForm : Form
                 case ComboBox combo: combo.SelectedIndexChanged += (_, _) => OnChanged(); break;
                 case NumericUpDown num: num.ValueChanged += (_, _) => OnChanged(); break;
                 case TrackBar bar: bar.ValueChanged += (_, _) => OnChanged(); break;
+                case DateTimePicker time: time.ValueChanged += (_, _) => OnChanged(); break;
                 case TextBox box: box.TextChanged += (_, _) => OnChanged(); break;
                 case Button b when b == _accent || b == _bgColor: b.BackColorChanged += (_, _) => OnChanged(); break;
             }
@@ -298,6 +350,8 @@ internal sealed class SettingsForm : Form
         Collect();
         UpdateSections();
         _editor.SettingsChanged();
+        _liveBrightness.Stop();
+        _liveBrightness.Start();
     }
 
     /// <summary>Shows only what matters for the chosen layout.</summary>
@@ -358,6 +412,15 @@ internal sealed class SettingsForm : Form
         _trayIcon.Checked = _s.ShowTrayIcon;
         _closeStops.Checked = _s.CloseStopsScreen;
         _cpuTemp.Checked = _s.CpuTempHelper;
+        _screenOn.Checked = _s.ScreenOn;
+        _bright.Value = Math.Clamp(_s.Brightness, AioHid.MinBrightness, 100);
+        _brightValue.Text = _bright.Value + " %";
+        _nightBright.Value = Math.Clamp(_s.NightBrightness, AioHid.MinBrightness, 100);
+        _nightValue.Text = _nightBright.Value + " %";
+        _nightFrom.Value = DateTime.Today + (TimeSpan.TryParse(_s.NightFrom, out var nf) ? nf : new TimeSpan(23, 0, 0));
+        _nightTo.Value = DateTime.Today + (TimeSpan.TryParse(_s.NightTo, out var nt) ? nt : new TimeSpan(8, 0, 0));
+        _nightDim.Checked = _s.NightDim;
+        _nightFrom.Enabled = _nightTo.Enabled = _nightBright.Enabled = _s.NightDim;
     }
 
     bool ApplyNow()
@@ -370,7 +433,16 @@ internal sealed class SettingsForm : Form
         }
         if (_cpuTemp.Checked != _s.CpuTempHelper && !SetCpuTemp(_cpuTemp.Checked))
         {
-            _cpuTemp.Checked = _s.CpuTempHelper; // refused or failed: keep what was there
+            _cpuTemp.Checked = _s.CpuTempHelper;
+        _screenOn.Checked = _s.ScreenOn;
+        _bright.Value = Math.Clamp(_s.Brightness, AioHid.MinBrightness, 100);
+        _brightValue.Text = _bright.Value + " %";
+        _nightBright.Value = Math.Clamp(_s.NightBrightness, AioHid.MinBrightness, 100);
+        _nightValue.Text = _nightBright.Value + " %";
+        _nightFrom.Value = DateTime.Today + (TimeSpan.TryParse(_s.NightFrom, out var nf) ? nf : new TimeSpan(23, 0, 0));
+        _nightTo.Value = DateTime.Today + (TimeSpan.TryParse(_s.NightTo, out var nt) ? nt : new TimeSpan(8, 0, 0));
+        _nightDim.Checked = _s.NightDim;
+        _nightFrom.Enabled = _nightTo.Enabled = _nightBright.Enabled = _s.NightDim; // refused or failed: keep what was there
             return false;
         }
         Collect();
@@ -434,6 +506,12 @@ internal sealed class SettingsForm : Form
         _s.RescueWindows = _rescue.Checked;
         _s.ShowTrayIcon = _trayIcon.Checked;
         _s.CloseStopsScreen = _closeStops.Checked;
+        _s.ScreenOn = _screenOn.Checked;
+        _s.Brightness = _bright.Value;
+        _s.NightDim = _nightDim.Checked;
+        _s.NightBrightness = _nightBright.Value;
+        _s.NightFrom = _nightFrom.Value.ToString("HH:mm");
+        _s.NightTo = _nightTo.Value.ToString("HH:mm");
     }
 
     void MoveSelected(int delta)

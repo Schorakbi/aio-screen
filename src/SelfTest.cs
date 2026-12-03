@@ -353,6 +353,12 @@ internal static class SelfTest
         var custom = s.Clone();
         custom.Layout = ScreenLayout.Custom;
         using (var editor = new SettingsForm(custom, _ => { })) Shot(editor, "ui_editor_test.png");
+        using (var look = new SettingsForm(s.Clone(), _ => { }))
+        {
+            static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => All(x).Prepend(x));
+            foreach (var t in All(look).OfType<TabControl>()) t.SelectedIndex = 1;
+            Shot(look, "ui_look_test.png");
+        }
         return 0;
     }
 

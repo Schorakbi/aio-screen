@@ -82,7 +82,7 @@ internal static class SensorsHelper
 
     // ---- scheduled task -------------------------------------------------------------------------
 
-    /// <summary>Creates the sign-in task and starts it now. Must run as admin.</summary>
+    /// <summary>Creates the on-demand task (no trigger: the screen starts it) and starts it now. Must run as admin.</summary>
     public static int Install()
     {
         if (!IsAdmin()) return 5;
@@ -95,9 +95,6 @@ internal static class SensorsHelper
                 <Description>AIO Screen: reads the CPU temperature through PawnIO for the AIO screen. Remove it from AIO Screen's settings.</Description>
                 <SecurityDescriptor>D:(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;AU)</SecurityDescriptor>
               </RegistrationInfo>
-              <Triggers>
-                <LogonTrigger><Enabled>true</Enabled><UserId>{SecurityElement.Escape(user)}</UserId></LogonTrigger>
-              </Triggers>
               <Principals>
                 <Principal id="Author">
                   <UserId>{SecurityElement.Escape(user)}</UserId>
@@ -151,11 +148,14 @@ internal static class SensorsHelper
     }
 
     /// <summary>Runs "--install-sensors" or "--remove-sensors" as admin (Windows asks once). False if refused.</summary>
-    public static bool RunElevated(string arg)
+    public static bool RunElevated(string arg) => RunElevated(arg, Environment.ProcessPath!);
+
+    /// <summary>Same, from a given copy of the app (the task records that path).</summary>
+    public static bool RunElevated(string arg, string exe)
     {
         try
         {
-            using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, arg) { UseShellExecute = true, Verb = "runas" });
+            using var p = Process.Start(new ProcessStartInfo(exe, arg) { UseShellExecute = true, Verb = "runas" });
             if (p == null) return false;
             p.WaitForExit(30000);
             return p.HasExited && p.ExitCode == 0;
@@ -166,7 +166,7 @@ internal static class SensorsHelper
         }
     }
 
-    static int Schtasks(string args, bool wait = true)
+    public static int Schtasks(string args, bool wait = true)
     {
         using var p = Process.Start(new ProcessStartInfo("schtasks.exe", args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
         if (!wait) return 0;

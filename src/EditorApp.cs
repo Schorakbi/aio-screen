@@ -22,13 +22,24 @@ internal sealed class TrayApp : ApplicationContext
         menu.Items.Add("Hide / show the screen", null, (_, _) => Ipc.Signal(Ipc.ScreenToggle));
         menu.Items.Add("Open log", null, (_, _) => OpenLog());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Stop the screen", null, (_, _) => Ipc.Signal(Ipc.ScreenExit));
+        var onOff = new ToolStripMenuItem("Turn the AIO screen off", null, (_, _) => ToggleScreen());
+        menu.Items.Add(onOff);
+        menu.Opening += (_, _) => onOff.Text = AppSettings.Load().ScreenOn ? "Turn the AIO screen off" : "Turn the AIO screen on";
         menu.Items.Add("Exit (the screen keeps running)", null, (_, _) => ExitThread());
-        _tray = new NotifyIcon { Icon = Icons.App(), Text = "AIO Screen", ContextMenuStrip = menu, Visible = true };
+        _tray = new NotifyIcon { Icon = Icons.App(small: true), Text = "AIO Screen", ContextMenuStrip = menu, Visible = true };
         _tray.DoubleClick += (_, _) => Ipc.StartEditor();
 
         // "--exit" (updates), or the tray icon was switched off in the settings.
         _exitWait = ThreadPool.RegisterWaitForSingleObject(exitEvent, (_, _) => _invoker.BeginInvoke(ExitThread), null, Timeout.Infinite, true);
+    }
+
+    static void ToggleScreen()
+    {
+        var s = AppSettings.Load();
+        s.ScreenOn = !s.ScreenOn;
+        s.Save();
+        Log.Write(s.ScreenOn ? "AIO screen switched on (tray)" : "AIO screen switched off (tray)");
+        Ipc.ApplyScreenOn(s.ScreenOn);
     }
 
     static void OpenLog()
@@ -51,22 +62,10 @@ internal sealed class TrayApp : ApplicationContext
 
 internal static class Icons
 {
-    /// <summary>The app icon, drawn in code (blue circle with a white arc).</summary>
-    public static Icon App()
+    /// <summary>The app logo (assets\AioScreen.ico), at the size Windows uses for small icons (tray) or the full set (windows).</summary>
+    public static Icon App(bool small = false)
     {
-        using var bmp = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.Clear(Color.Transparent);
-            using var fill = new SolidBrush(Color.FromArgb(79, 195, 247));
-            g.FillEllipse(fill, 1, 1, 30, 30);
-            using var pen = new Pen(Color.White, 3.5f) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
-            g.DrawArc(pen, 8, 8, 16, 16, 135, 200);
-        }
-        var handle = bmp.GetHicon();
-        var icon = (Icon)Icon.FromHandle(handle).Clone();
-        Native.DestroyIcon(handle);
-        return icon;
+        using var stream = typeof(Icons).Assembly.GetManifestResourceStream("AioScreen.AppIcon.ico")!;
+        return small ? new Icon(stream, SystemInformation.SmallIconSize) : new Icon(stream);
     }
 }

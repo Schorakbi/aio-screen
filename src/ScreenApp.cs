@@ -26,6 +26,7 @@ internal sealed class ScreenApp : ApplicationContext
     long _guardPausedUntil;  // the cursor lock stays off until then (screen layout changing)
     long _nextBlockLog;
     int _perfTicks;
+    int _sentBrightness = -1;
     string _layout = "";
     long _nextHelperStart;
 
@@ -83,7 +84,11 @@ internal sealed class ScreenApp : ApplicationContext
         {
             _aio = bounds;
             Log.Write(bounds.IsEmpty ? "AIO screen not found (unplugged or turned off?)" : $"AIO screen found: {screen!.DeviceName} {bounds}");
-            if (!bounds.IsEmpty) WakePanel(); // at start, and each time the AIO comes back (plugged in, powered on)
+            if (!bounds.IsEmpty) // at start, and each time the AIO comes back (plugged in, powered on)
+            {
+                _sentBrightness = _settings.TargetBrightness(DateTime.Now);
+                WakePanel(_sentBrightness);
+            }
         }
 
         if (_aio.IsEmpty || _hidden) _screen.Hide();
@@ -96,6 +101,7 @@ internal sealed class ScreenApp : ApplicationContext
         try { WatchNow(); }
         finally { Perf.Add(ref Perf.WatchTicks, perfStart); }
         if (++_perfTicks % 1200 == 0) Perf.Report(); // every 10 minutes (the watch runs twice a second)
+        if (_perfTicks % 60 == 0) UpdateBrightness(); // every 30 s: night dimming on time
     }
 
     void WatchNow()
@@ -155,6 +161,7 @@ internal sealed class ScreenApp : ApplicationContext
         _settings = s;
         _screen.ApplySettings(s);
         Locate();
+        UpdateBrightness();
         Watch();
         Log.Write("Settings applied");
     }
@@ -186,12 +193,26 @@ internal sealed class ScreenApp : ApplicationContext
     /// After a power cut the P13 panel loops its own MSI logo until the PC says "extendedDisplay on" (MSI Center did it
     /// at every start). Sent in the background; the device answers in a few milliseconds.
     /// </summary>
-    static void WakePanel(int delayMs = 0) => Task.Run(() =>
+    static void WakePanel(int brightness, int delayMs = 0) => Task.Run(() =>
     {
         if (delayMs > 0) Thread.Sleep(delayMs);
-        try { Log.Write("AIO panel: " + AioHid.Send(AioHid.Command.Conn, AioHid.Command.ExtendedDisplayOn)); }
+        try { Log.Write("AIO panel: " + AioHid.Send(AioHid.Command.Conn, AioHid.Command.ExtendedDisplayOn) + "; " + AioHid.SetBrightness(brightness)); }
         catch (Exception e) { Log.Write("AIO panel could not be switched to the PC display: " + e.Message); }
     });
+
+    /// <summary>Sends the brightness when the wanted value changes (settings applied, night dimming starts or ends).</summary>
+    void UpdateBrightness()
+    {
+        if (_aio.IsEmpty) return;
+        int target = _settings.TargetBrightness(DateTime.Now);
+        if (target == _sentBrightness) return;
+        _sentBrightness = target;
+        Task.Run(() =>
+        {
+            try { Log.Write("AIO panel: " + AioHid.SetBrightness(target)); }
+            catch (Exception e) { Log.Write("AIO brightness could not be set: " + e.Message); }
+        });
+    }
 
     // Windows shutting down or signing out: hand the panel back to its own MSI logo, like MSI Center did.
     void OnSessionEnding(object? sender, SessionEndingEventArgs e)
@@ -202,7 +223,11 @@ internal sealed class ScreenApp : ApplicationContext
 
     void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
     {
-        if (e.Mode == PowerModes.Resume) WakePanel(delayMs: 2000); // after sleep: the USB device needs a moment
+        if (e.Mode == PowerModes.Resume) // after sleep: the USB device needs a moment
+        {
+            _sentBrightness = _settings.TargetBrightness(DateTime.Now);
+            WakePanel(_sentBrightness, delayMs: 2000);
+        }
         if (e.Mode == PowerModes.Resume && _screen.IsHandleCreated) _screen.BeginInvoke(Locate);
     }
 

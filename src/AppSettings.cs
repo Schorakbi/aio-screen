@@ -117,6 +117,24 @@ public sealed class AppSettings
     public bool CloseStopsScreen { get; set; }
     /// <summary>CPU temperature through the PawnIO driver, read by the small admin helper (scheduled task at sign-in).</summary>
     public bool CpuTempHelper { get; set; }
+    /// <summary>Off: nothing of AIO Screen runs (screen, cursor lock, CPU temperature); the AIO is a normal Windows screen.</summary>
+    public bool ScreenOn { get; set; } = true;
+    /// <summary>AIO panel backlight in %, 5-100 (sent over the cooler's USB control channel; the panel remembers it).</summary>
+    public int Brightness { get; set; } = 100;
+    public bool NightDim { get; set; }
+    public int NightBrightness { get; set; } = 30;
+    public string NightFrom { get; set; } = "23:00";
+    public string NightTo { get; set; } = "08:00";
+
+    /// <summary>The brightness the panel should have right now (night dimming included).</summary>
+    public int TargetBrightness(DateTime now)
+    {
+        int day = Math.Clamp(Brightness, AioHid.MinBrightness, 100);
+        if (!NightDim || !TimeSpan.TryParse(NightFrom, out var from) || !TimeSpan.TryParse(NightTo, out var to)) return day;
+        var t = now.TimeOfDay;
+        bool night = from <= to ? t >= from && t < to : t >= from || t < to;
+        return night ? Math.Clamp(NightBrightness, AioHid.MinBrightness, 100) : day;
+    }
     /// <summary>Text that identifies the AIO screen's monitor ID (the P13 reports AIC010E).</summary>
     public string DisplayMatch { get; set; } = "AIC010E";
 
