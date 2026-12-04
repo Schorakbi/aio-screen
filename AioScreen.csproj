@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -13,10 +13,11 @@
     <!-- Lighter runtime: no background GC thread, no ICU globalization data (all text formats are invariant). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <Version>0.1.4</Version>
+    <Version>0.1.5</Version>
     <ApplicationIcon>assets\AioScreen.ico</ApplicationIcon>
     <!-- Precompiled code: less JIT work at every start. -->
     <PublishReadyToRun>true</PublishReadyToRun>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Product>AIO Screen</Product>
     <Description>Lightweight replacement for MSI EZ Display on the MPG CoreLiquid P13 screen</Description>
   </PropertyGroup>

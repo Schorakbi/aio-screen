@@ -24,7 +24,7 @@ draws a borderless window on it. Measured on the same PC, same kind of content:
 |---|---|---|
 | Processes | 8 (+ 2 services) | 2–3, no service |
 | Memory (private) | ~411 MB | ~70 MB |
-| CPU | ~4.4 % of one core (animated background) | ~2.2 % of one core (animated background, 30 fps) |
+| CPU | ~4.4 % of one core (animated background) | ~2.2 % of one core (animated background, 30 fps); ~0.9 % with graphics card drawing (15 fps) |
 | Kernel driver | NTIOLib (vulnerable) | none, or PawnIO (optional, for CPU temperature) |
 
 ## Features
@@ -36,7 +36,7 @@ draws a borderless window on it. Measured on the same PC, same kind of content:
   thin ring, liquid fill, bar, card, stacked), free text or an image/GIF.
 - **Values**: clock, date, CPU usage and clock, RAM, GPU temperature/usage/clock/VRAM/power/fan (NVIDIA, through NVML),
   network (physical adapters only, VPN tunnels excluded), disk, and optionally **CPU temperature** (AMD Ryzen, see below).
-- **Backgrounds**: plain color, your image/GIF, Glow, and animated Aurora, Starfield, Pulse rings, Waves, Deep space.
+- **Backgrounds**: plain color, your image/GIF, Glow, and animated Aurora, Starfield, Pulse rings, Waves, Deep space. Deep space can be drawn by the graphics card (Direct2D, option in Look): about 60 % less CPU for about 55 MB more RAM (the graphics driver).
 - **Transitions**: Slide, Slide up, Fade, Zoom, Flip, Circle, Spin, Random.
 - **Video**: decoded on the graphics card by Windows' Media Foundation (a few % of one CPU core), looping, no sound.
 - **Games first**: animations and videos pause while a fullscreen game is in front.

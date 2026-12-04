@@ -1,4 +1,4 @@
-namespace AioScreen;
+﻿namespace AioScreen;
 
 /// <summary>
 /// The one settings window: live preview of the AIO on the left (editable boxes on the Custom layout),
@@ -23,6 +23,7 @@ internal sealed class SettingsForm : Form
     readonly CheckBox _clock24 = new() { Text = "24-hour clock", AutoSize = true };
     readonly CheckBox _round = new() { Text = "Round screen (keep Focus and Grid inside the circle)", AutoSize = true };
     readonly CheckBox _smooth = new() { Text = "Smooth gauges (rings and bars glide to new values)", AutoSize = true };
+    readonly CheckBox _gpu = new() { Text = "Draw Deep space with the graphics card (less CPU, ~55 MB more RAM)", AutoSize = true };
     readonly NumericUpDown _seconds = new() { Minimum = 2, Maximum = 120, Width = 55 };
     readonly ComboBox _transition = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
     readonly ComboBox _soloStyle = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170 };
@@ -228,7 +229,7 @@ internal sealed class SettingsForm : Form
         _liveBrightness.Tick += (_, _) => PreviewBrightness();
         FormClosed += (_, _) => RestoreBrightness();
         int row = 9;
-        foreach (var c in new Control[] { _fahrenheit, _clock24, _round, _smooth })
+        foreach (var c in new Control[] { _fahrenheit, _clock24, _round, _smooth, _gpu })
         {
             lf.Controls.Add(c, 0, row++);
             lf.SetColumnSpan(c, 2);
@@ -389,6 +390,7 @@ internal sealed class SettingsForm : Form
         _layout.SelectedIndex = Math.Clamp((int)_s.Layout, 0, _layout.Items.Count - 1);
         _round.Checked = _s.RoundScreen;
         _smooth.Checked = _s.SmoothAnimations;
+        _gpu.Checked = _s.GpuDrawing;
         _seconds.Value = Math.Clamp(_s.CarouselSeconds, 2, 120);
         _transition.SelectedIndex = Math.Clamp((int)_s.Transition, 0, _transition.Items.Count - 1);
         _soloStyle.SelectedIndex = Math.Clamp((int)_s.SoloStyle, 0, _soloStyle.Items.Count - 1);
@@ -485,6 +487,7 @@ internal sealed class SettingsForm : Form
         _s.Layout = (ScreenLayout)Math.Max(0, _layout.SelectedIndex);
         _s.RoundScreen = _round.Checked;
         _s.SmoothAnimations = _smooth.Checked;
+        _s.GpuDrawing = _gpu.Checked;
         _s.CarouselSeconds = (int)_seconds.Value;
         _s.Transition = (TransitionKind)Math.Max(0, _transition.SelectedIndex);
         _s.SoloStyle = (SoloStyle)Math.Max(0, _soloStyle.SelectedIndex);

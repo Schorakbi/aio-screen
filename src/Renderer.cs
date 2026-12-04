@@ -1,4 +1,4 @@
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using AioScreen.Sensors;
@@ -52,6 +52,7 @@ internal sealed class Renderer
     }
 
     readonly BackgroundPainter _painter = new();
+    public BackgroundPainter Painter => _painter;
 
     /// <summary>Background color, then the chosen image/GIF or built-in background. <paramref name="time"/> drives animations.</summary>
     public void DrawBackground(Graphics g, Rectangle area, AppSettings s, Image? image, double time)

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing.Imaging;
 using AioScreen.Sensors;
 using AioScreen.Video;
@@ -45,6 +45,10 @@ internal sealed class ScreenForm : Form
 
     Bitmap? _layer;
     bool _layerDirty = true;
+
+    GpuScreen? _gpu;          // graphics card drawing (Deep space), null when the CPU draws
+    bool _gpuFailed;          // it failed once: the CPU draws until the app restarts
+    Bitmap? _transitionLayer; // graphics card path: the two pages of a transition, blended by the CPU
 
     public ScreenForm(SensorHub hub, AppSettings settings)
     {
@@ -101,6 +105,12 @@ internal sealed class ScreenForm : Form
             m.Result = IntPtr.Zero;
             return;
         }
+        if (m.Msg == Native.WM_PAINT && GpuWanted)
+        {
+            Native.ValidateRect(Handle, IntPtr.Zero);
+            PaintGpu();
+            return;
+        }
         base.WndProc(ref m);
     }
 
@@ -124,9 +134,12 @@ internal sealed class ScreenForm : Form
         (BackgroundPainter.IsAnimated(_settings.Background) ||
          (_settings.Background == BackgroundKind.Image && _backgroundImage.Animated));
 
+    bool GpuWanted => !_gpuFailed && _settings.GpuDrawing && _settings.Layout != ScreenLayout.Media && _settings.Background == BackgroundKind.DeepSpace;
+
     public void ApplySettings(AppSettings settings)
     {
         _settings = settings;
+        if (!GpuWanted) StopGpu();
         _hub.WantNetwork = settings.UsedMetrics().Any(id => id is "NetDown" or "NetUp");
         _timer.Interval = Math.Clamp(settings.RefreshMs, 250, 10000);
         _renderer.Smooth = settings.SmoothAnimations && !PausedForGame;
@@ -437,6 +450,89 @@ internal sealed class ScreenForm : Form
         _layerDirty = false;
     }
 
+    void StopGpu()
+    {
+        _gpu?.Dispose();
+        _gpu = null;
+        _transitionLayer?.Dispose();
+        _transitionLayer = null;
+    }
+
+    /// <summary>
+    /// Graphics card path: the CPU only draws the values (when they change) and the transitions; the background,
+    /// its turning, the stars and the final picture are done by the GPU.
+    /// </summary>
+    void PaintGpu()
+    {
+        long perfStart = Perf.Now;
+        try
+        {
+            if (!_firstPaintLogged) LogStartup();
+            var area = new Rectangle(Point.Empty, new Size(Math.Max(1, ClientSize.Width), Math.Max(1, ClientSize.Height)));
+            int pages = PageCount;
+            if (pages > 0 && _page >= pages) _page = 0;
+
+            Bitmap overlay;
+            bool changed = false;
+            if (pages > 0 && _inTransition && _fromPage != null && _toPage != null
+                && (Environment.TickCount64 - _transitionStart) / (double)TransitionMs is double progress && progress < 1)
+            {
+                if (_transitionLayer == null || _transitionLayer.Size != area.Size)
+                {
+                    _transitionLayer?.Dispose();
+                    _transitionLayer = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppPArgb);
+                }
+                using (var g = Graphics.FromImage(_transitionLayer))
+                {
+                    g.Clear(Color.Transparent);
+                    Renderer.Composite(g, area, _fromPage, _toPage, _currentTransition, progress);
+                    if (ShowDots) Renderer.DrawDots(g, area, pages, _page, Renderer.ParseColor(_settings.AccentColor, Color.DeepSkyBlue));
+                }
+                overlay = _transitionLayer;
+                changed = true;
+            }
+            else
+            {
+                if (_inTransition)
+                {
+                    EndTransition();
+                    _layerDirty = true;
+                }
+                if (_layer == null || _layerDirty || _layer.Size != area.Size || _renderer.IsEasing)
+                {
+                    RebuildLayer(area.Size);
+                    changed = true;
+                }
+                overlay = _layer!;
+            }
+
+            _gpu ??= new GpuScreen();
+            var accent = Renderer.ParseColor(_settings.AccentColor, Color.DeepSkyBlue);
+            if (!_gpu.Render(Handle, area.Size, _renderer.Painter, accent, Now, overlay, changed))
+            {
+                Log.Write((_gpu.Error ?? "Graphics card drawing failed") + ": drawing with the CPU instead");
+                _gpuFailed = true;
+                StopGpu();
+                _layerDirty = true;
+                Invalidate();
+                return;
+            }
+            if (_renderer.IsEasing && !_anim.Enabled) _anim.Start();
+        }
+        catch (Exception e)
+        {
+            Log.Write("Graphics card drawing failed: " + e.Message + ": drawing with the CPU instead");
+            _gpuFailed = true;
+            StopGpu();
+            Invalidate();
+        }
+        finally
+        {
+            Perf.Add(ref Perf.PaintTicks, perfStart);
+            Interlocked.Increment(ref Perf.Paints);
+        }
+    }
+
     void PaintMedia(Graphics g, Rectangle area)
     {
         g.Clear(Color.Black);
@@ -479,6 +575,7 @@ internal sealed class ScreenForm : Form
             _frames.Dispose();
             EndTransition();
             _layer?.Dispose();
+            StopGpu();
             _video?.Dispose();
             _backgroundImage.Dispose();
             _mediaImage.Dispose();

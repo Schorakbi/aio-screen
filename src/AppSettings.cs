@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace AioScreen;
@@ -86,6 +86,8 @@ public sealed class AppSettings
     public BackgroundKind Background { get; set; } = BackgroundKind.Solid;
     /// <summary>Frames per second for animated backgrounds.</summary>
     public int AnimationFps { get; set; } = 30;
+    /// <summary>Draw the Deep space background with the graphics card (Direct2D) instead of the CPU.</summary>
+    public bool GpuDrawing { get; set; }
     /// <summary>Freeze animated backgrounds, GIFs and videos while a fullscreen game is in front (saves CPU/GPU).</summary>
     public bool PauseAnimationsWhileGaming { get; set; } = true;
     /// <summary>Media mode: a video, GIF or image file shown instead of the values.</summary>

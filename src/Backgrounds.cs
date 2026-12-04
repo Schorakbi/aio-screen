@@ -1,4 +1,4 @@
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 
 namespace AioScreen;
 
@@ -201,7 +201,7 @@ internal sealed class BackgroundPainter
 
     // ---- Deep space: a slowly turning nebula, twinkling stars, now and then a shooting star ------
 
-    struct SpaceStar { public float X, Y, Size, Phase, Speed, Brightness; public bool Spikes; }
+    internal struct SpaceStar { public float X, Y, Size, Phase, Speed, Brightness; public bool Spikes; }
 
     Bitmap? _nebula;          // drawn once (per size and accent color), then only turned each frame
     int _nebulaSize;
@@ -231,14 +231,11 @@ internal sealed class BackgroundPainter
         Blit(g, a, opaque: true);
 
         // Near stars: fixed on screen, each twinkling at its own pace; the brightest have light spikes.
-        _near ??= MakeNearStars();
         using var brush = new SolidBrush(Color.White);
         using var spike = new Pen(Color.White, Math.Max(1f, 0.8f * k));
-        foreach (var s in _near)
+        foreach (var s in NearStars)
         {
-            float twinkle = 0.45f + 0.55f * (0.5f + 0.5f * (float)Math.Sin(t * s.Speed + s.Phase));
-            int alpha = (int)Math.Clamp(s.Brightness * twinkle * 255, 0, 255);
-            float x = a.X + s.X * a.Width, y = a.Y + s.Y * a.Height, r = s.Size * k * (0.75f + 0.25f * twinkle);
+            NearStar(s, a, k, t, out float x, out float y, out float r, out int alpha);
             brush.Color = Color.FromArgb(alpha, 235, 240, 255);
             g.FillEllipse(brush, x - r, y - r, 2 * r, 2 * r);
             if (s.Spikes)
@@ -251,6 +248,25 @@ internal sealed class BackgroundPainter
         }
 
         ShootingStar(g, a, k, t);
+    }
+
+    internal SpaceStar[] NearStars => _near ??= MakeNearStars();
+
+    internal static void NearStar(in SpaceStar s, Rectangle a, float k, double t, out float x, out float y, out float r, out int alpha)
+    {
+        float twinkle = 0.45f + 0.55f * (0.5f + 0.5f * (float)Math.Sin(t * s.Speed + s.Phase));
+        alpha = (int)Math.Clamp(s.Brightness * twinkle * 255, 0, 255);
+        x = a.X + s.X * a.Width;
+        y = a.Y + s.Y * a.Height;
+        r = s.Size * k * (0.75f + 0.25f * twinkle);
+    }
+
+    /// <summary>The Deep space nebula image (with its far stars), for the graphics card path.</summary>
+    internal Bitmap DeepSpaceNebula(Rectangle a, Color accent, out int size)
+    {
+        EnsureNebula(a, accent);
+        size = _nebulaSize;
+        return _nebula!;
     }
 
     void EnsureNebula(Rectangle a, Color accent)
@@ -340,7 +356,21 @@ internal sealed class BackgroundPainter
     // Every 7 to 12 seconds a short bright streak crosses part of the screen.
     void ShootingStar(Graphics g, Rectangle a, float k, double t)
     {
+        if (!ShootingStarAt(a, t, out var tail, out var headAt, out int alpha)) return;
+        using var tailBrush = new LinearGradientBrush(tail, new PointF(headAt.X + 0.01f, headAt.Y + 0.01f), Color.FromArgb(0, 255, 255, 255), Color.FromArgb(alpha, 255, 255, 255));
+        using var pen = new Pen(tailBrush, 2.2f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawLine(pen, tail, headAt);
+        using var head = new SolidBrush(Color.FromArgb(alpha, 255, 255, 255));
+        float r = 2.2f * k;
+        g.FillEllipse(head, headAt.X - r, headAt.Y - r, 2 * r, 2 * r);
+    }
+
+    /// <summary>Where the shooting star is at time <paramref name="t"/>: false when none is visible.</summary>
+    internal bool ShootingStarAt(Rectangle a, double t, out PointF tail, out PointF head, out int alpha)
+    {
         const double duration = 0.9;
+        tail = head = default;
+        alpha = 0;
         if (_shootStart < 0 && t >= _nextShoot)
         {
             _shootStart = t;
@@ -349,25 +379,20 @@ internal sealed class BackgroundPainter
             _shootFrom = new PointF(a.X + a.Width * (0.2f + (float)_random.NextDouble() * 0.6f), a.Y + a.Height * (0.15f + (float)_random.NextDouble() * 0.35f));
             if (_shootDir.X > 0 == _shootFrom.X > a.X + a.Width / 2f) _shootDir = new PointF(-_shootDir.X, _shootDir.Y); // head toward the middle
         }
-        if (_shootStart < 0) return;
+        if (_shootStart < 0) return false;
         double p = (t - _shootStart) / duration;
         if (p >= 1 || p < 0)
         {
             _shootStart = -1;
             _nextShoot = t + 7 + _random.NextDouble() * 5;
-            return;
+            return false;
         }
-        float travel = a.Width * 0.45f, tail = a.Width * 0.16f;
+        float travel = a.Width * 0.45f, length = a.Width * 0.16f;
         float hx = _shootFrom.X + _shootDir.X * travel * (float)p, hy = _shootFrom.Y + _shootDir.Y * travel * (float)p;
-        float tx = hx - _shootDir.X * tail, ty = hy - _shootDir.Y * tail;
-        int alpha = (int)(255 * Math.Sin(p * Math.PI)); // fades in and out
-        if (alpha < 4) return;
-        using var tailBrush = new LinearGradientBrush(new PointF(tx, ty), new PointF(hx + 0.01f, hy + 0.01f), Color.FromArgb(0, 255, 255, 255), Color.FromArgb(alpha, 255, 255, 255));
-        using var pen = new Pen(tailBrush, 2.2f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        g.DrawLine(pen, tx, ty, hx, hy);
-        using var head = new SolidBrush(Color.FromArgb(alpha, 255, 255, 255));
-        float r = 2.2f * k;
-        g.FillEllipse(head, hx - r, hy - r, 2 * r, 2 * r);
+        head = new PointF(hx, hy);
+        tail = new PointF(hx - _shootDir.X * length, hy - _shootDir.Y * length);
+        alpha = (int)(255 * Math.Sin(p * Math.PI)); // fades in and out
+        return alpha >= 4;
     }
 
     static Color ShiftHue(Color c, float degrees)
