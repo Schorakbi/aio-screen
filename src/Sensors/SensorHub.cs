@@ -5,7 +5,7 @@ using System.Net.NetworkInformation;
 namespace AioScreen.Sensors;
 
 /// <summary>One value ready to draw.</summary>
-internal readonly record struct Reading(string Label, string Value, string Unit, double? Fraction, bool Available = true);
+internal readonly record struct Reading(string Label, string Value, string Unit, double? Fraction, bool Available = true, bool LowIsBad = false);
 
 /// <summary>Collects every value the screen can show. No driver or admin rights here: the CPU temperature comes from the helper.</summary>
 internal sealed class SensorHub : IDisposable
@@ -14,6 +14,7 @@ internal sealed class SensorHub : IDisposable
     readonly IntPtr _cpuUtil, _cpuPerf, _cpuBase, _diskRead, _diskWrite;
     public readonly Nvml Gpu = new();
     readonly CpuTempShare.Reader _cpuTemp = new();
+    readonly UpsShare _ups = new();
     public AmdTemp.Status? CpuTempStatus => _cpuTemp.Status;
     public bool CpuTempFresh => _cpuTemp.Status != null;
 
@@ -77,6 +78,7 @@ internal sealed class SensorHub : IDisposable
         ReadNetwork();
         Gpu.Update();
         _cpuTemp.Update();
+        _ups.Update();
     }
 
     void ReadNetwork()
@@ -173,6 +175,19 @@ internal sealed class SensorHub : IDisposable
                 return Bits("Upload", NetUpBps);
             case "DiskRead":
                 return DiskReadBps is double dr ? Bytes("Disk read", dr) : Missing("Disk read");
+            case "UpsStatus":
+                return !_ups.Connected ? Missing("UPS")
+                    : new Reading("UPS", _ups.OnBattery ? "Battery" : _ups.Problem ? "Check" : "Mains", "", _ups.Capacity / 100, LowIsBad: true);
+            case "UpsLoad":
+                return _ups.Load is double l ? Percent("UPS load", l) : Missing("UPS load");
+            case "UpsBattery":
+                return _ups.Capacity is double c2
+                    ? new Reading("UPS battery", c2.ToString("0", CultureInfo.InvariantCulture), "%", c2 / 100, LowIsBad: true)
+                    : Missing("UPS battery");
+            case "UpsRuntime":
+                return _ups.Runtime is double rt ? new Reading("UPS runtime", rt.ToString("0", CultureInfo.InvariantCulture), "min", null) : Missing("UPS runtime");
+            case "UpsInput":
+                return _ups.InputV is double iv ? new Reading("Wall power", iv.ToString("0", CultureInfo.InvariantCulture), "V", null) : Missing("Wall power");
             case "DiskWrite":
                 return DiskWriteBps is double dw ? Bytes("Disk write", dw) : Missing("Disk write");
             default:
@@ -212,5 +227,6 @@ internal sealed class SensorHub : IDisposable
         _pdh.Dispose();
         Gpu.Dispose();
         _cpuTemp.Dispose();
+        _ups.Dispose();
     }
 }

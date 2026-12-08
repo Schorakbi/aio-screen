@@ -13,7 +13,7 @@
     <!-- Lighter runtime: no background GC thread, no ICU globalization data (all text formats are invariant). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <Version>0.1.5</Version>
+    <Version>0.1.6</Version>
     <ApplicationIcon>assets\AioScreen.ico</ApplicationIcon>
     <!-- Precompiled code: less JIT work at every start. -->
     <PublishReadyToRun>true</PublishReadyToRun>

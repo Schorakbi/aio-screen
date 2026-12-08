@@ -140,7 +140,7 @@ internal sealed class Renderer
                     g.DrawEllipse(track, circle);
                 if (frac is double f && f > 0.002)
                 {
-                    using var bar = new Pen(Severity(f, accent), thin) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                    using var bar = new Pen(Severity(rd, f, accent), thin) { StartCap = LineCap.Round, EndCap = LineCap.Round };
                     g.DrawArc(bar, circle, -90, (float)(360 * f));
                 }
                 DrawLabelAndValue(g, R(40, 92, 400, 296), rd, labelScale: 0.13f);
@@ -159,7 +159,7 @@ internal sealed class Renderer
                     if (w >= track.Height)
                     {
                         using var fp = Rounded(new RectangleF(track.X, track.Y, w, track.Height), track.Height / 2);
-                        using var fb = new SolidBrush(Severity(f, accent));
+                        using var fb = new SolidBrush(Severity(rd, f, accent));
                         g.FillPath(fb, fp);
                     }
                 }
@@ -175,7 +175,7 @@ internal sealed class Renderer
                     clip.AddEllipse(circle);
                     var state = g.Save();
                     g.SetClip(clip, CombineMode.Intersect);
-                    var color = Severity(f, accent);
+                    var color = Severity(rd, f, accent);
                     float level = circle.Bottom - (float)(f * circle.Height);
                     float amp = 7 * k, period = 160 * k;
                     using var liquid = new GraphicsPath();
@@ -214,7 +214,7 @@ internal sealed class Renderer
             float sweep = (float)(270 * arcFrac);
             if (sweep > 0.5f)
             {
-                using var bar = new Pen(Severity(arcFrac, accent), thick) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                using var bar = new Pen(Severity(rd, arcFrac, accent), thick) { StartCap = LineCap.Round, EndCap = LineCap.Round };
                 g.DrawArc(bar, ring, 135, sweep);
             }
         }
@@ -456,7 +456,7 @@ internal sealed class Renderer
             float sweep = (float)(270 * frac);
             if (sweep > 0.5f)
             {
-                using var bar = new Pen(Severity(frac, accent), thick) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                using var bar = new Pen(Severity(hero, frac, accent), thick) { StartCap = LineCap.Round, EndCap = LineCap.Round };
                 g.DrawArc(bar, ring, 135, sweep);
             }
         }
@@ -536,7 +536,7 @@ internal sealed class Renderer
             float sweep = (float)(270 * frac);
             if (sweep > 0.5f)
             {
-                using var bar = new Pen(Severity(frac, accent), thickness) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                using var bar = new Pen(Severity(rd, frac, accent), thickness) { StartCap = LineCap.Round, EndCap = LineCap.Round };
                 g.DrawArc(bar, arc, 135, sweep);
             }
             DrawLabelAndValue(g, RectangleF.Inflate(ring, -size * 0.2f, -size * 0.2f), rd, labelScale: 0.13f);
@@ -572,7 +572,7 @@ internal sealed class Renderer
             if (w >= barH)
             {
                 using var fp = Rounded(new RectangleF(track.X, track.Y, w, barH), barH / 2);
-                using var fb = new SolidBrush(Severity(frac, accent));
+                using var fb = new SolidBrush(Severity(rd, frac, accent));
                 g.FillPath(fb, fp);
             }
         }
@@ -768,8 +768,10 @@ internal sealed class Renderer
         g.FillPath(Brushes.Black, path);
     }
 
-    static Color Severity(double fraction, Color accent) =>
-        fraction >= 0.9 ? Hot : fraction >= 0.75 ? Warm : accent;
+    static Color Severity(Reading rd, double fraction, Color accent) =>
+        rd.LowIsBad
+            ? fraction <= 0.2 ? Hot : fraction <= 0.4 ? Warm : accent
+            : fraction >= 0.9 ? Hot : fraction >= 0.75 ? Warm : accent;
 
     /// <summary>Draws an image so it fills <paramref name="area"/> (keeps proportions, crops the overflow).</summary>
     public static void DrawCover(Graphics g, Image img, Rectangle area)

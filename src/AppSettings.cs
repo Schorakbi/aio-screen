@@ -67,6 +67,11 @@ public static class MetricCatalog
         new("NetUp", "Network upload"),
         new("DiskRead", "Disk read"),
         new("DiskWrite", "Disk write"),
+        new("UpsStatus", "UPS status (UPS Guard)"),
+        new("UpsLoad", "UPS load (UPS Guard)"),
+        new("UpsBattery", "UPS battery (UPS Guard)"),
+        new("UpsRuntime", "UPS runtime left (UPS Guard)"),
+        new("UpsInput", "UPS wall voltage (UPS Guard)"),
     };
 
     public static string NameOf(string id) => All.FirstOrDefault(m => m.Id == id)?.Name ?? id;

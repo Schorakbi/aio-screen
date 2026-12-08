@@ -35,7 +35,8 @@ draws a borderless window on it. Measured on the same PC, same kind of content:
   undo, copy/paste between pages, presets. Boxes can be values (8 styles: label + number, number only, arc gauge,
   thin ring, liquid fill, bar, card, stacked), free text or an image/GIF.
 - **Values**: clock, date, CPU usage and clock, RAM, GPU temperature/usage/clock/VRAM/power/fan (NVIDIA, through NVML),
-  network (physical adapters only, VPN tunnels excluded), disk, and optionally **CPU temperature** (AMD Ryzen, see below).
+  network (physical adapters only, VPN tunnels excluded), disk, optionally **CPU temperature** (AMD Ryzen, see below),
+  and **UPS** status, load, battery, runtime and wall voltage when [UPS Guard](https://github.com/Schorakbi/ups-guard) is installed.
 - **Backgrounds**: plain color, your image/GIF, Glow, and animated Aurora, Starfield, Pulse rings, Waves, Deep space. Deep space can be drawn by the graphics card (Direct2D, option in Look): about 60 % less CPU for about 55 MB more RAM (the graphics driver).
 - **Transitions**: Slide, Slide up, Fade, Zoom, Flip, Circle, Spin, Random.
 - **Video**: decoded on the graphics card by Windows' Media Foundation (a few % of one CPU core), looping, no sound.

@@ -79,6 +79,8 @@ internal static class SelfTest
         Render("solo.png", solo);
         solo.Metrics = new() { "Clock" };
         Render("solo_clock.png", solo);
+        solo.Metrics = new() { "UpsStatus", "UpsLoad", "UpsBattery", "UpsRuntime", "UpsInput" };
+        Render("ups.png", solo);
         foreach (var style in Enum.GetValues<SoloStyle>())
         {
             solo.SoloStyle = style;
